@@ -120,6 +120,7 @@ LEAGUES_EXTRA = [
     {"code": "bundesliga-2", "name": "Bundesliga 2", "country": "Germania", "flashscore_path": "germania/2-bundesliga"},
     {"code": "ligue-2", "name": "Ligue 2", "country": "Franța", "flashscore_path": "franta/ligue-2"},
     {"code": "league-one", "name": "League One", "country": "Anglia", "flashscore_path": "anglia/league-one"},
+    {"code": "eredivisie", "name": "Eredivisie", "country": "Țările de Jos", "flashscore_path": "t-rile-de-jos/eredivisie"},
 ]
 LEAGUES_BY_CODE = {lg["code"]: lg for lg in LEAGUES + LEAGUES_EXTRA}
 
@@ -133,6 +134,16 @@ CUPE = [
     {"code": "copa-del-rey", "name": "Copa del Rey", "country": "Spania", "flashscore_path": "spania/copa-del-rey", "kind": "cupa"},
     {"code": "dfb-pokal", "name": "DFB-Pokal", "country": "Germania", "flashscore_path": "germania/dfb-pokal", "kind": "cupa"},
     {"code": "cupa-frantei", "name": "Cupa Franței", "country": "Franța", "flashscore_path": "franta/cupa-frantei", "kind": "cupa"},
+    {"code": "coppa-italia", "name": "Coppa Italia", "country": "Italia", "flashscore_path": "italia/coppa-italia", "kind": "cupa"},
+    {"code": "taca-de-portugal", "name": "Taça de Portugal", "country": "Portugalia", "flashscore_path": "portugalia/taca-de-portugal", "kind": "cupa"},
+    {"code": "cupa-turciei", "name": "Cupa Turciei", "country": "Turcia", "flashscore_path": "turcia/turkish-cup", "kind": "cupa"},
+    {"code": "cupa-romaniei", "name": "Cupa României", "country": "România", "flashscore_path": "romania/cupa-rom-niei-betano", "kind": "cupa"},
+    {"code": "scottish-cup", "name": "Scottish Cup", "country": "Scoția", "flashscore_path": "scotia/scottish-cup", "kind": "cupa"},
+    {"code": "scottish-league-cup", "name": "Scottish League Cup", "country": "Scoția", "flashscore_path": "scotia/league-cup", "kind": "cupa"},
+    {"code": "cupa-greciei", "name": "Cupa Greciei", "country": "Grecia", "flashscore_path": "grecia/greek-cup", "kind": "cupa"},
+    {"code": "cupa-poloniei", "name": "Cupa Poloniei", "country": "Polonia", "flashscore_path": "polonia/polish-cup", "kind": "cupa"},
+    {"code": "cupa-belgiei", "name": "Cupa Belgiei", "country": "Belgia", "flashscore_path": "belgia/belgian-cup", "kind": "cupa"},
+    {"code": "knvb-beker", "name": "KNVB Beker", "country": "Țările de Jos", "flashscore_path": "t-rile-de-jos/knvb-beker", "kind": "cupa"},
 ]
 CUPE_BY_CODE = {c["code"]: c for c in CUPE}
 
