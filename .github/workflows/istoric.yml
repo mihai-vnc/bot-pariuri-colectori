@@ -1,0 +1,82 @@
+name: Colectare istoric
+
+# Pasul 3 (+ 7 ligi pentru șuturi, 7 dec): 14 ligi × (sezonul curent + 2 sezoane vechi) = 21 de joburi, câte 7 în paralel.
+# Reluabil: meciurile deja colectate se sar; dacă un job se oprește la limită, rulează din nou.
+on:
+  workflow_dispatch:
+    inputs:
+      ligi:
+        description: "toate sau coduri separate prin virgulă"
+        default: toate
+      sezoane:
+        description: "sezoane separate prin virgulă (curent, 2025/2026, 2024/2025)"
+        default: "curent,2025/2026,2024/2025"
+      limita:
+        description: "maxim meciuri noi per ligă și sezon (0 = toate; pune 3 pentru o probă)"
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  pregatire:
+    runs-on: ubuntu-latest
+    outputs:
+      matrice: ${{ steps.m.outputs.matrice }}
+    steps:
+      - id: m
+        env:
+          LIGI: ${{ inputs.ligi }}
+          SEZOANE: ${{ inputs.sezoane }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          toate = ["premier-league", "laliga", "serie-a", "bundesliga", "ligue-1", "superliga", "championship",
+                   "laliga-2", "serie-b", "liga-portugal", "super-lig", "premiership", "super-league-grecia", "ekstraklasa"]
+          ligi = toate if os.environ["LIGI"].strip() == "toate" else [x.strip() for x in os.environ["LIGI"].split(",") if x.strip()]
+          sezoane = [x.strip() for x in os.environ["SEZOANE"].split(",") if x.strip()]
+          print("matrice=" + json.dumps({"include": [{"liga": l, "sezon": s} for l in ligi for s in sezoane]}))
+          PY
+
+  colectare:
+    needs: pregatire
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix: ${{ fromJson(needs.pregatire.outputs.matrice) }}
+    concurrency:
+      group: istoric-${{ matrix.liga }}-${{ matrix.sezon }}
+      cancel-in-progress: false
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - name: Colectare ${{ matrix.liga }} ${{ matrix.sezon }}
+        env:
+          LIGA: ${{ matrix.liga }}
+          SEZON: ${{ matrix.sezon }}
+          LIMITA: ${{ inputs.limita }}
+        run: python -m jobs.flashscore_colectare rezultate --ligi "$LIGA" --sezoane "$SEZON" --limita "$LIMITA" --durata-max 330
+
+  verificare:
+    needs: [pregatire, colectare]
+    if: always() && needs.pregatire.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Acoperirea statisticilor
+        run: python -m jobs.istoric_verificare
