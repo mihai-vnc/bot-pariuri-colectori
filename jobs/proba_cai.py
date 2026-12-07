@@ -1,39 +1,44 @@
-"""Probă: care adrese Flashscore există (Eredivisie și cupele naționale). Doar citire."""
+"""Probă: găsește adresele Flashscore ale Eredivisie și Cupei României, citind paginile de țară. Doar citire."""
 from __future__ import annotations
 
 import sys
 
 from collectors.flashscore import BASE, FlashscoreBrowser
 
-CAI = """olanda/eredivisie tarile-de-jos/eredivisie olanda-tarile-de-jos/eredivisie
-italia/coppa-italia italia/cupa-italiei-coppa-italia
-portugalia/taca-de-portugal portugalia/cupa-portugaliei portugalia/taca-portugal
-turcia/cupa-turciei turcia/turkish-cup turcia/ziraat-turkiye-kupasi turcia/cupa-turcia
-romania/cupa-romaniei-betano romania/cupa-romaniei
-scotia/scottish-cup scotia/cupa-scotiei scotia/fa-cup scotia/league-cup
-grecia/cupa-greciei grecia/greek-cup grecia/cupa-grecia
-polonia/cupa-poloniei polonia/polish-cup polonia/puchar-polski
-belgia/cupa-belgiei belgia/belgian-cup belgia/croky-cup belgia/cupa-belgia
-olanda/knvb-beker olanda/cupa-olandei tarile-de-jos/knvb-beker tarile-de-jos/cupa-olandei""".split()
+JS = """() => [...document.querySelectorAll('a[href*="/fotbal/"]')].map(a => [a.innerText.trim().slice(0, 40), a.getAttribute('href')])"""
 
 
 def main() -> int:
     with FlashscoreBrowser() as fs:
-        for c in CAI:
-            url = f"{BASE}/fotbal/{c}/rezultate/"
-            try:
-                r = fs.page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                st = r.status if r else None
-                n = 0
-                if st and st < 400:
-                    try:
-                        fs.page.wait_for_selector("[id^='g_1_']", timeout=8000)
-                        n = fs.page.locator("[id^='g_1_']").count()
-                    except Exception:
-                        n = 0
-                print(f"{c}: HTTP {st}, {n} meciuri, titlu: {fs.page.title()[:70]}", flush=True)
-            except Exception as e:
-                print(f"{c}: EROARE {str(e)[:80]}", flush=True)
+        fs._goto(f"{BASE}/fotbal/")
+        fs.page.wait_for_timeout(3000)
+        # încearcă să deschidă lista țărilor
+        try:
+            fs.page.get_by_text("Mai mult", exact=True).first.click(timeout=3000)
+            fs.page.wait_for_timeout(1500)
+        except Exception:
+            pass
+        links = fs.page.evaluate(JS)
+        tari = [l for l in links if any(k in (l[0] + l[1]).lower() for k in ("olanda", "ţările", "țările", "tarile", "nether", "romania", "românia"))]
+        print("țări găsite:", tari[:20], flush=True)
+        for nume, href in tari[:6]:
+            if href.count("/") < 3:
+                continue
+            fs._goto(BASE + href if href.startswith("/") else href)
+            fs.page.wait_for_timeout(2500)
+            ls = fs.page.evaluate(JS)
+            print(f"\n== {nume} {href} ==", flush=True)
+            for n, h in ls:
+                if h.count("/") >= 3 and any(k in (n + h).lower() for k in ("eredivisie", "cupa", "cup", "beker", "knvb")):
+                    print("  ", n, h, flush=True)
+        for c in ("olanda", "tarile-de-jos", "romania"):
+            fs._goto(f"{BASE}/fotbal/{c}/")
+            fs.page.wait_for_timeout(2500)
+            ls = fs.page.evaluate(JS)
+            print(f"\n== /fotbal/{c}/ == titlu {fs.page.title()[:60]}", flush=True)
+            for n, h in ls:
+                if h.count("/") >= 3 and any(k in (n + h).lower() for k in ("eredivisie", "cupa", "cup", "beker", "knvb")):
+                    print("  ", n, h, flush=True)
     return 0
 
 
