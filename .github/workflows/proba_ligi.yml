@@ -1,0 +1,30 @@
+name: Probă ligi noi (șuturi)
+
+# Doar citire: nu scrie în baza de date. Rezultatul e un tabel în rezumatul rulării.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 17 * * 5"   # vineri ~19:30/20:30 ora României, după colectarea cotelor de weekend
+
+permissions:
+  contents: read
+
+jobs:
+  proba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - run: python -m jobs.proba_ligi --iesire proba_ligi.md
+      - name: Rezumat
+        if: always()
+        run: cat proba_ligi.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proba-ligi
+          path: proba_ligi.md

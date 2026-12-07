@@ -1,0 +1,46 @@
+name: Colectare NetBet
+
+on:
+  # Rulare manuală: rulează întâi „Colectare Flashscore” (program), apoi aceasta.
+  workflow_dispatch:
+    inputs:
+      zile:
+        description: "câte zile înainte din program"
+        default: "3"
+      ligi:
+        description: "toate sau coduri separate prin virgulă"
+        default: toate
+      proba:
+        description: "probă: nu scrie în baza de date"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netbet-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  colectare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - name: Colectare
+        env:
+          ZILE: ${{ inputs.zile }}
+          LIGI: ${{ inputs.ligi }}
+          PROBA: ${{ inputs.proba }}
+        run: |
+          extra=""
+          if [ "$PROBA" = "true" ]; then extra="--proba"; fi
+          python -m jobs.netbet_colectare --zile "$ZILE" --ligi "$LIGI" $extra
