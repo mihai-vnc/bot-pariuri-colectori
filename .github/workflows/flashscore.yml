@@ -1,0 +1,56 @@
+name: Colectare Flashscore
+
+on:
+  # Rulare manuală din GitHub → Actions → Colectare Flashscore → Run workflow.
+  workflow_dispatch:
+    inputs:
+      mod:
+        description: "rezultate (meciuri terminate + statistici) sau program (meciuri viitoare + absențe)"
+        type: choice
+        options: [rezultate, program]
+        default: rezultate
+      ligi:
+        description: "toate sau coduri separate prin virgulă (premier-league,laliga,serie-a,bundesliga,ligue-1,superliga,championship)"
+        default: toate
+      sezoane:
+        description: "curent și/sau sezoane vechi, ex. curent,2025/2026"
+        default: curent
+      limita:
+        description: "maxim meciuri noi per ligă și sezon (0 = toate)"
+        default: "0"
+      proba:
+        description: "probă: nu scrie în baza de date"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flashscore-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  colectare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - name: Colectare
+        env:
+          MOD: ${{ inputs.mod }}
+          LIGI: ${{ inputs.ligi }}
+          SEZOANE: ${{ inputs.sezoane }}
+          LIMITA: ${{ inputs.limita }}
+          PROBA: ${{ inputs.proba }}
+        run: |
+          extra=""
+          if [ "$PROBA" = "true" ]; then extra="--proba"; fi
+          python -m jobs.flashscore_colectare "$MOD" --ligi "$LIGI" --sezoane "$SEZOANE" --limita "$LIMITA" $extra

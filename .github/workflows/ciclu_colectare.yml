@@ -1,0 +1,55 @@
+name: Colectarea săptămânii
+
+# Colectează singur, cu o oră-două înaintea biletelor (repo-ul privat): vineri 19:00 (program + cote, 3 zile),
+# sâmbătă/duminică 10:30 (cote proaspete, 1 zi), luni și miercuri 09:00 (rezultate; miercuri și program + absențe).
+# GitHub programează în UTC; ora României se schimbă (iarna UTC+2, vara UTC+3), deci fiecare moment are două cron-uri.
+# Jobul verifică ora României și iese dacă nu e momentul lui. Detalii în jobs/ciclu_colectare.py.
+on:
+  schedule:
+    - cron: "0 16,17 * * 5"      # vineri 19:00 RO
+    - cron: "30 7,8 * * 6,0"     # sâmbătă/duminică 10:30 RO
+    - cron: "0 6,7 * * 1,3"      # luni și miercuri 09:00 RO
+  workflow_dispatch:
+    inputs:
+      mod:
+        description: "vineri / weekend / luni / miercuri"
+        required: true
+        default: "luni"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ciclu-colectare
+  cancel-in-progress: false
+
+jobs:
+  colectare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ce rulăm acum?
+        id: ora
+        env:
+          MOD: ${{ inputs.mod }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "mod=$MOD" >> "$GITHUB_OUTPUT"; else python -m jobs.ciclu_colectare auto --doar-ora; fi
+      - name: Instalare
+        if: steps.ora.outputs.mod != ''
+        run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - name: Colectare
+        if: steps.ora.outputs.mod != ''
+        env:
+          MOD: ${{ steps.ora.outputs.mod }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          extra=""
+          if [ "$MANUAL" = "true" ]; then extra="--forteaza"; fi
+          python -m jobs.ciclu_colectare "$MOD" $extra
