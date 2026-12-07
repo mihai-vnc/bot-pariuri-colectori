@@ -56,7 +56,7 @@ class SupabaseStore:
     # --- ligi și meciuri cunoscute --------------------------------------------
     def ensure_league(self, lg: dict) -> int:
         row = {k: lg[k] for k in ("code", "name", "country", "flashscore_path")}
-        for k in ("pinnacle_league_id", "pinnacle_corners_league_id", "pinnacle_bookings_league_id"):
+        for k in ("pinnacle_league_id", "pinnacle_corners_league_id", "pinnacle_bookings_league_id", "kind"):
             if lg.get(k) is not None:
                 row[k] = lg[k]
         return self.db.upsert("leagues", row, on_conflict="flashscore_path")[0]["id"]
@@ -66,7 +66,7 @@ class SupabaseStore:
         out, offset = {}, 0
         while True:
             rows = self.db.select("matches", {
-                "select": "id,flashscore_id,status,stats_collected_at,kickoff",
+                "select": "id,flashscore_id,status,stats_collected_at,details_collected_at,kickoff",
                 "league_id": f"eq.{league_id}", "season": f"eq.{season}",
                 "order": "id", "limit": "1000", "offset": str(offset)})
             for r in rows:
@@ -128,6 +128,39 @@ class SupabaseStore:
                          "player_name": a["player_name"], "reason": a["reason"]})
         if rows:
             self.db.insert("absences", rows, returning=False)
+
+    def save_extins(self, match_id: int, d: MatchDetails, ext: dict) -> None:
+        """Câmpurile extinse ale unui meci terminat (evenimente, formații, cote, repriza 1). Înlocuiește ce era."""
+        home_id = self._teams[d.home["flashscore_id"]]
+        away_id = self._teams[d.away["flashscore_id"]]
+        upd = {"details_collected_at": _now(), "updated_at": _now()}
+        upd.update({k: v for k, v in (ext.get("info") or {}).items() if v is not None})
+        fm = ext.get("formatii")
+        if fm:
+            upd.update({"home_formation": fm["formatii"][0], "away_formation": fm["formatii"][1],
+                        "home_coach": fm["antrenori"][0], "away_coach": fm["antrenori"][1]})
+        mid = {"match_id": match_id}
+        if ext.get("evenimente") is not None:
+            self.db.delete("match_events", {"match_id": f"eq.{match_id}"})
+            rows = [{**mid, **e} for e in ext["evenimente"]]
+            if rows:
+                self.db.insert("match_events", rows, returning=False)
+        if fm:
+            self.db.delete("match_lineups", {"match_id": f"eq.{match_id}"})
+            rows = [{**mid, **r} for r in fm["randuri"]]
+            if rows:
+                self.db.upsert("match_lineups", rows, on_conflict="match_id,is_home,role,player_name", returning=False)
+        cote = (ext.get("cote") or []) + (ext.get("goluri") or [])
+        if cote:
+            self.db.upsert("match_ref_odds", [{**mid, **c, "read_at": _now()} for c in cote],
+                           on_conflict="match_id,market,line,outcome", returning=False)
+        r1 = ext.get("repriza1")
+        if r1:
+            rows = stats_rows(match_id, home_id, away_id, r1[0], r1[1])
+            for r in rows:
+                r["period"] = "r1"
+            self.db.upsert("match_team_stats", rows, on_conflict="match_id,is_home,period", returning=False)
+        self.db.update("matches", {"id": f"eq.{match_id}"}, upd)
 
     # --- cote și evenimente la case ------------------------------------------
     def upcoming_matches(self, days: int, source: str = "superbet") -> list[dict]:
@@ -216,6 +249,9 @@ class DryRunStore:
 
     def save_absences(self, match_id, d, absences):
         self.data["absences"].append({"match_id": match_id, "absente": absences})
+
+    def save_extins(self, match_id, d, ext):
+        self.data.setdefault("extins", []).append({"match_id": match_id, "flashscore_id": d.flashscore_id, **ext})
 
     def upcoming_matches(self, days, source="superbet"):
         return []

@@ -1,0 +1,98 @@
+name: Colectare extinsă (trecerea unică)
+
+# 7 dec 2026: pentru fiecare meci terminat din 18 ligi × 3 sezoane citește și evenimentele, formațiile cu note și
+# indisponibili, cotele de referință, stadionul și statisticile din prima repriză. Reluabil
+# (`matches.details_collected_at`): dacă un job se oprește la limită, se rulează din nou.
+# Rulează în repo-ul PUBLIC (minute Actions nelimitate); în cel privat e doar copia codului.
+on:
+  workflow_dispatch:
+    inputs:
+      ligi:
+        description: "toate sau coduri separate prin virgulă"
+        default: toate
+      sezoane:
+        description: "sezoane separate prin virgulă (curent, 2025/2026, 2024/2025)"
+        default: "curent,2025/2026,2024/2025"
+      cupe:
+        description: "da = și cupele (rezultate), nu = doar ligile, doar-cupe = doar cupele"
+        default: "da"
+      limita:
+        description: "maxim meciuri noi per ligă și sezon (0 = toate; pune 3 pentru o probă)"
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  pregatire:
+    runs-on: ubuntu-latest
+    outputs:
+      matrice: ${{ steps.m.outputs.matrice }}
+    steps:
+      - id: m
+        env:
+          LIGI: ${{ inputs.ligi }}
+          SEZOANE: ${{ inputs.sezoane }}
+          CUPE: ${{ inputs.cupe }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          toate = ["premier-league", "laliga", "serie-a", "bundesliga", "ligue-1", "superliga", "championship",
+                   "laliga-2", "serie-b", "liga-portugal", "super-lig", "premiership", "super-league-grecia", "ekstraklasa",
+                   "pro-league-belgia", "bundesliga-2", "ligue-2", "league-one"]
+          cupe = ["liga-campionilor", "europa-league", "conference-league", "fa-cup", "efl-cup", "copa-del-rey",
+                  "dfb-pokal", "cupa-frantei"]
+          ligi = toate if os.environ["LIGI"].strip() == "toate" else [x.strip() for x in os.environ["LIGI"].split(",") if x.strip()]
+          sezoane = [x.strip() for x in os.environ["SEZOANE"].split(",") if x.strip()]
+          mod_cupe = os.environ["CUPE"].strip()
+          inc = []
+          if mod_cupe != "doar-cupe":
+              inc += [{"mod": "extins", "liga": l, "sezon": s} for l in ligi for s in sezoane]
+          if mod_cupe in ("da", "doar-cupe"):
+              inc += [{"mod": "cupe", "liga": c, "sezon": s} for c in cupe for s in sezoane]
+          print("matrice=" + json.dumps({"include": inc}))
+          PY
+
+  colectare:
+    needs: pregatire
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix: ${{ fromJson(needs.pregatire.outputs.matrice) }}
+    concurrency:
+      group: extins-${{ matrix.mod }}-${{ matrix.liga }}-${{ matrix.sezon }}
+      cancel-in-progress: false
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - name: ${{ matrix.mod }} ${{ matrix.liga }} ${{ matrix.sezon }}
+        env:
+          MOD: ${{ matrix.mod }}
+          LIGA: ${{ matrix.liga }}
+          SEZON: ${{ matrix.sezon }}
+          LIMITA: ${{ inputs.limita }}
+        run: python -m jobs.flashscore_colectare "$MOD" --ligi "$LIGA" --sezoane "$SEZON" --limita "$LIMITA" --durata-max 330
+
+  verificare:
+    needs: [pregatire, colectare]
+    if: always() && needs.pregatire.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Acoperirea câmpurilor extinse
+        run: python -m jobs.extins_verificare

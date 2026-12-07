@@ -113,7 +113,28 @@ LEAGUES = [
      "flashscore_path": "grecia/super-league"},
     {"code": "ekstraklasa", "name": "Ekstraklasa", "country": "Polonia", "flashscore_path": "polonia/ekstraklasa"},
 ]
-LEAGUES_BY_CODE = {lg["code"]: lg for lg in LEAGUES}
+# Încă 4 ligi, doar pentru trecerea unică de colectare din 7 dec 2026 (modul `extins`): NU intră în joburile
+# obișnuite (program, cote, bilete), ca să nu schimbe biletele și să nu consume minute în plus.
+LEAGUES_EXTRA = [
+    {"code": "pro-league-belgia", "name": "Pro League", "country": "Belgia", "flashscore_path": "belgia/jupiler-pro-league"},
+    {"code": "bundesliga-2", "name": "Bundesliga 2", "country": "Germania", "flashscore_path": "germania/2-bundesliga"},
+    {"code": "ligue-2", "name": "Ligue 2", "country": "Franța", "flashscore_path": "franta/ligue-2"},
+    {"code": "league-one", "name": "League One", "country": "Anglia", "flashscore_path": "anglia/league-one"},
+]
+LEAGUES_BY_CODE = {lg["code"]: lg for lg in LEAGUES + LEAGUES_EXTRA}
+
+# Cupe (doar rezultate, fără statistici): pentru odihnă și rotație. Căile verificate în Actions pe 7 dec 2026.
+CUPE = [
+    {"code": "liga-campionilor", "name": "Liga Campionilor", "country": "Europa", "flashscore_path": "europa/liga-campionilor", "kind": "cupa"},
+    {"code": "europa-league", "name": "Europa League", "country": "Europa", "flashscore_path": "europa/europa-league", "kind": "cupa"},
+    {"code": "conference-league", "name": "Conference League", "country": "Europa", "flashscore_path": "europa/conference-league", "kind": "cupa"},
+    {"code": "fa-cup", "name": "FA Cup", "country": "Anglia", "flashscore_path": "anglia/fa-cup", "kind": "cupa"},
+    {"code": "efl-cup", "name": "EFL Cup", "country": "Anglia", "flashscore_path": "anglia/efl-cup", "kind": "cupa"},
+    {"code": "copa-del-rey", "name": "Copa del Rey", "country": "Spania", "flashscore_path": "spania/copa-del-rey", "kind": "cupa"},
+    {"code": "dfb-pokal", "name": "DFB-Pokal", "country": "Germania", "flashscore_path": "germania/dfb-pokal", "kind": "cupa"},
+    {"code": "cupa-frantei", "name": "Cupa Franței", "country": "Franța", "flashscore_path": "franta/cupa-frantei", "kind": "cupa"},
+]
+CUPE_BY_CODE = {c["code"]: c for c in CUPE}
 
 
 # ---------------------------------------------------------------------------
