@@ -161,6 +161,17 @@ def _rol(title: str | None) -> str | None:
     return None  # antrenori etc.
 
 
+def _pune(randuri: dict, r: dict) -> None:
+    """Adaugă un rând; dacă jucătorul e deja acolo (același rol), completează doar câmpurile goale."""
+    k = (r["is_home"], r["role"], r["player_name"])
+    if k not in randuri:
+        randuri[k] = r
+        return
+    for c, v in r.items():
+        if randuri[k].get(c) in (None, False) and v not in (None, False):
+            randuri[k][c] = v
+
+
 def parse_formatii(raw: dict) -> dict:
     """raw = JS_FORMATII -> {'randuri': [...pentru match_lineups], 'formatii': (gazde, oaspeți), 'antrenori': (g, o)}."""
     # note: din terenul de joc (număr, nume, notă), primii 11 = gazde, ceilalți = oaspeți
@@ -197,10 +208,10 @@ def parse_formatii(raw: dict) -> dict:
                 minut = next((int(m.group(1)) for l in lines if (m := re.match(r"^(\d+)(?:\+\d+)?'$", l))), None)
                 rest = [l for l in lines[1:] if not _NOTA.match(l) and not re.match(r"^\d+(?:\+\d+)?'$", l)]
                 iesit = rest[0] if rest else None
-                randuri[(is_home, "rezerva", intrat)] = {
+                _pune(randuri, {
                     "is_home": is_home, "role": "rezerva", "player_name": intrat, "shirt_number": None,
                     "rating": nota, "minute_change": minut, "replaced_by": None, "reason": None,
-                    "is_captain": False, "is_goalkeeper": False}
+                    "is_captain": False, "is_goalkeeper": False})
                 if iesit:
                     prev = randuri.get((is_home, "titular", iesit))
                     if prev:
@@ -215,10 +226,10 @@ def parse_formatii(raw: dict) -> dict:
             if rol == "indisponibil":
                 rest = [l for l in lines if l != nume and not re.fullmatch(r"\d+", l)]
                 motiv = rest[0] if rest else None
-            randuri[(is_home, rol, nume)] = {
-                "is_home": is_home, "role": rol, "player_name": nume, "shirt_number": nr,
-                "rating": None, "minute_change": None, "replaced_by": None, "reason": motiv,
-                "is_captain": "(C)" in lines, "is_goalkeeper": "(P)" in lines}
+            _pune(randuri, {
+                "is_home": is_home, "role": "titular" if rol == "inlocuit" else rol, "player_name": nume,
+                "shirt_number": nr, "rating": None, "minute_change": None, "replaced_by": None, "reason": motiv,
+                "is_captain": "(C)" in lines, "is_goalkeeper": "(P)" in lines})
     for (is_home, rol, nume), r in randuri.items():
         if r["rating"] is None:
             r["rating"] = next((v for (h, n), v in note.items() if h == is_home and (n == nume or nume.endswith(n)
@@ -259,7 +270,10 @@ def citeste_extins(fs, match_url: str, mid: str, sumar_deja: bool = False) -> di
     if not sumar_deja:
         fs._goto(page_url(match_url, mid))
         fs.page.wait_for_selector("[data-testid=wcl-summaryWidgetContainer], .smv__verticalSections", timeout=15000)
-    fs.page.wait_for_timeout(300)
+    try:  # cotele din pagină se încarcă după restul
+        fs.page.wait_for_selector("[data-testid=wcl-oddsValue]", timeout=4000)
+    except Exception:
+        pass
     try:
         out["evenimente"] = parse_evenimente(fs.page.evaluate(JS_EVENTE))
         info = fs.page.evaluate(JS_INFO)
