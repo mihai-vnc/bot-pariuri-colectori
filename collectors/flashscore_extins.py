@@ -182,7 +182,7 @@ def parse_formatii(raw: dict) -> dict:
         nume = next((l for l in lines if not re.fullmatch(r"\d+", l) and not _NOTA.match(l)), None)
         if nota is not None and nume:
             note[(i < len(pitch) / 2, nume)] = nota
-    randuri, antrenori = {}, {}
+    randuri, antrenori, schimbari = {}, {}, []
     for g in raw.get("groups") or []:
         title = (g.get("title") or "")
         rol = _rol(title)
@@ -213,9 +213,7 @@ def parse_formatii(raw: dict) -> dict:
                     "rating": nota, "minute_change": minut, "replaced_by": None, "reason": None,
                     "is_captain": False, "is_goalkeeper": False})
                 if iesit:
-                    prev = randuri.get((is_home, "titular", iesit))
-                    if prev:
-                        prev["minute_change"], prev["replaced_by"] = minut, intrat
+                    schimbari.append((is_home, iesit, intrat, minut))
                 continue
             nume = it.get("name") or next((l for l in lines if not re.fullmatch(r"\d+", l) and not _NOTA.match(l)
                                            and l not in ("(C)", "(P)")), None)
@@ -230,6 +228,10 @@ def parse_formatii(raw: dict) -> dict:
                 "is_home": is_home, "role": "titular" if rol == "inlocuit" else rol, "player_name": nume,
                 "shirt_number": nr, "rating": None, "minute_change": None, "replaced_by": None, "reason": motiv,
                 "is_captain": "(C)" in lines, "is_goalkeeper": "(P)" in lines})
+    for is_home, iesit, intrat, minut in schimbari:  # cine a ieșit și în locul cui (grupul vine înaintea titularilor)
+        prev = randuri.get((is_home, "titular", iesit))
+        if prev:
+            prev["minute_change"], prev["replaced_by"] = minut, intrat
     for (is_home, rol, nume), r in randuri.items():
         if r["rating"] is None:
             r["rating"] = next((v for (h, n), v in note.items() if h == is_home and (n == nume or nume.endswith(n)

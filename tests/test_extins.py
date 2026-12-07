@@ -43,6 +43,7 @@ def _p(kind, *lines, name=None):
 def test_formatii_titulari_note_indisponibili():
     raw = {
         "groups": [
+            {"title": "Jucători înlocuiți", "items": [_p("wcl-lineupsParticipantsSubstitution-right", "Zirkzee J.", "6.3", "Fernandes B.", "74'")]},
             {"title": "Titulari", "items": [_p("wcl-lineupsParticipantGeneral-left", "1", "Verbruggen B.", "(P)", name="Verbruggen B."),
                                             _p("wcl-lineupsParticipantGeneral-right", "8", "Fernandes B.", "(C)", name="Fernandes B.")]},
             {"title": "Jucători înlocuiți", "items": [_p("wcl-lineupsParticipantsSubstitution-left", "Minteh Y.", "6.5", "De Cuyper M.", "46'")]},
@@ -59,7 +60,9 @@ def test_formatii_titulari_note_indisponibili():
     assert gk["is_goalkeeper"] and gk["shirt_number"] == 1 and gk["rating"] == 6.3
     cap = by[(False, "titular", "Fernandes B.")]
     assert cap["is_captain"] and cap["rating"] == 8.8
+    assert cap["minute_change"] == 74 and cap["replaced_by"] == "Zirkzee J."
     assert by[(True, "rezerva", "Minteh Y.")]["minute_change"] == 46 and by[(True, "rezerva", "Minteh Y.")]["rating"] == 6.5
+    assert by[(True, "titular", "Verbruggen B.")]["minute_change"] is None
     assert by[(True, "indisponibil", "Mitoma K.")]["reason"] == "Accidentare tendon"
     assert r["formatii"] == ("4-2-3-1", "4-2-3-1")
     assert r["antrenori"] == ("Hurzeler F.", "Carrick M.")
