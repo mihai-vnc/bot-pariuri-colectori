@@ -13,6 +13,7 @@ from collectors.flashscore import SEL, JS_STATS, page_url, parse_stats
 
 PATH_REPRIZA1 = "sumar/statistici/repriza-1/"
 PATH_GOLURI = "cote/peste-sub/"
+PATH_JUCATORI = "sumar/statistici-jucator/"
 
 # --- JavaScript: extrage datele brute din pagină (fără interpretare) ---------------------------------
 JS_EVENTE = """() => [...document.querySelectorAll('ol.smv__period-list')].flatMap(ol =>
@@ -261,6 +262,62 @@ def parse_cote_goluri(raw: dict) -> list[dict]:
             if p:
                 out.append({"market": "goluri", "line": line, "outcome": outcome, "price": p})
     return out
+
+
+# --- statistici pe jucători ----------------------------------------------------------------------------
+JS_JUCATORI = """() => ({
+  head: [...document.querySelectorAll('[data-testid=wcl-tableHeadCell]')].map(e => e.innerText.trim()),
+  rows: [...document.querySelectorAll('[data-testid=wcl-tableBodyRow]')].map(r =>
+    [...r.querySelectorAll('[data-testid=wcl-tableBodyCell]')].map(c => c.innerText.split('\\n').map(x => x.trim()).filter(Boolean)))})"""
+
+_COLOANE = {"rating": "rating", "total șuturi": "shots_total", "goluri așteptate (xg)": "xg",
+            "atingeri în careul advers": "touches_box"}
+
+
+def _num(txt: str | None):
+    m = re.match(r"^-?\d+(?:[.,]\d+)?", (txt or "").strip())
+    if not m:
+        return None
+    v = float(m.group(0).replace(",", "."))
+    return int(v) if v.is_integer() and "." not in m.group(0) and "," not in m.group(0) else v
+
+
+def parse_jucatori(raw: dict) -> list[dict]:
+    """Tabelul „Statistici jucători” (fila General) -> rânduri pentru `match_player_stats`.
+    Coloanele se recunosc după antet (nu după poziție); ce nu recunoaștem merge în `extra`."""
+    head = [h.strip() for h in raw.get("head") or [] if h.strip()]
+    n_val = max((len(c) - 1 for c in raw.get("rows") or []), default=0)
+    if len(head) == n_val + 1:  # prima celulă de antet e selectorul de echipă („TOATE”)
+        head = head[1:]
+    out = []
+    for cells in raw.get("rows") or []:
+        if not cells or not cells[0]:
+            continue
+        nume = cells[0][0]
+        poz = cells[0][1] if len(cells[0]) > 1 else None
+        vals = [" ".join(c) for c in cells[1:]]
+        row = {"player_name": nume, "position": poz, "rating": None, "shots_total": None, "xg": None,
+               "touches_box": None, "extra": {}}
+        for h, v in zip(head, vals):
+            col = _COLOANE.get(h.lower())
+            if col:
+                row[col] = _num(v)
+            elif v and v != "-":
+                row["extra"][h] = v
+        out.append(row)
+    return out
+
+
+def citeste_jucatori(fs, match_url: str, mid: str) -> list[dict] | None:
+    """None = pagina nu există sau n-are tabel (meci fără statistici pe jucători)."""
+    try:
+        fs._goto(page_url(match_url, mid, PATH_JUCATORI))
+        fs.page.wait_for_selector("[data-testid=wcl-tableBodyRow]", timeout=12000)
+        fs.page.wait_for_timeout(300)
+        rows = parse_jucatori(fs.page.evaluate(JS_JUCATORI))
+        return rows or None
+    except Exception:
+        return None
 
 
 # --- browser ------------------------------------------------------------------------------------------

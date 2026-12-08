@@ -66,7 +66,7 @@ class SupabaseStore:
         out, offset = {}, 0
         while True:
             rows = self.db.select("matches", {
-                "select": "id,flashscore_id,status,stats_collected_at,details_collected_at,kickoff",
+                "select": "id,flashscore_id,status,stats_collected_at,details_collected_at,players_collected_at,kickoff",
                 "league_id": f"eq.{league_id}", "season": f"eq.{season}",
                 "order": "id", "limit": "1000", "offset": str(offset)})
             for r in rows:
@@ -162,6 +162,14 @@ class SupabaseStore:
             self.db.upsert("match_team_stats", rows, on_conflict="match_id,is_home,period", returning=False)
         self.db.update("matches", {"id": f"eq.{match_id}"}, upd)
 
+    def save_jucatori(self, match_id: int, rows: list[dict]) -> None:
+        """Statisticile pe jucători ale unui meci (înlocuiește ce era) și marchează meciul ca citit."""
+        self.db.delete("match_player_stats", {"match_id": f"eq.{match_id}"})
+        data = [{"match_id": match_id, **r} for r in rows]
+        if data:
+            self.db.insert("match_player_stats", data, returning=False)
+        self.db.update("matches", {"id": f"eq.{match_id}"}, {"players_collected_at": _now()})
+
     # --- cote și evenimente la case ------------------------------------------
     def upcoming_matches(self, days: int, source: str = "superbet") -> list[dict]:
         """Meciurile programate în următoarele `days` zile, cu numele și aliasurile Superbet ale echipelor."""
@@ -249,6 +257,9 @@ class DryRunStore:
 
     def save_absences(self, match_id, d, absences):
         self.data["absences"].append({"match_id": match_id, "absente": absences})
+
+    def save_jucatori(self, match_id, rows):
+        self.data.setdefault("jucatori", []).append({"match_id": match_id, "jucatori": rows})
 
     def save_extins(self, match_id, d, ext):
         self.data.setdefault("extins", []).append({"match_id": match_id, "flashscore_id": d.flashscore_id, **ext})

@@ -75,3 +75,16 @@ def test_cote_goluri_peste_sub():
     r = parse_cote_goluri({"text": txt})
     assert [(x["line"], x["outcome"], x["price"]) for x in r] == [
         (2.5, "peste", 1.8), (2.5, "sub", 2.0), (2.25, "peste", 1.65), (2.25, "sub", 2.2), (8.5, "peste", 51.0)]
+
+
+def test_jucatori_coloane_dupa_antet():
+    from collectors.flashscore_extins import parse_jucatori
+    raw = {"head": ["TOATE", "Rating", "Total șuturi", "Goluri așteptate (xG)", "Pase reușite", "Atingeri",
+                    "Atingeri în careul advers", "Driblinguri reușite", "Dueluri"],
+           "rows": [[["Dorgu P.", "Aripă"], ["8.1"], ["3"], ["0.35"], ["14/18 (78%)"], ["30"], ["5"], ["0/2 (0%)"], ["10"]],
+                    [["Lammens S.", "Portar"], ["7.3"], ["-"], ["-"], ["13/29 (45%)"], ["36"], ["-"], ["-"], ["-"]]]}
+    a, b = parse_jucatori(raw)
+    assert (a["player_name"], a["position"], a["rating"], a["shots_total"], a["xg"], a["touches_box"]) == \
+        ("Dorgu P.", "Aripă", 8.1, 3, 0.35, 5)
+    assert b["shots_total"] is None and b["xg"] is None and b["position"] == "Portar"
+    assert a["extra"]["Pase reușite"] == "14/18 (78%)"
