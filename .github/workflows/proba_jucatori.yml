@@ -1,0 +1,19 @@
+name: Probă statistici jucători
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/proba-jucatori"]
+    paths: ["jobs/proba_jucatori.py", ".github/workflows/proba_jucatori.yml"]
+permissions:
+  contents: read
+jobs:
+  proba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - run: python -m jobs.proba_jucatori
