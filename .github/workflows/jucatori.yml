@@ -1,0 +1,68 @@
+name: Statistici pe jucători (trecerea unică)
+
+# 8 dec 2026: pentru meciurile deja colectate, citește pagina `sumar/statistici-jucator/` (șuturi, minute etc. per jucător),
+# folosită la ponderarea absențelor. Reluabil (`matches.players_collected_at`). Rulează în repo-ul PUBLIC.
+on:
+  workflow_dispatch:
+    inputs:
+      ligi:
+        description: "toate sau coduri separate prin virgulă"
+        default: toate
+      sezoane:
+        description: "sezoane separate prin virgulă"
+        default: "curent,2025/2026,2024/2025"
+      limita:
+        description: "maxim meciuri per ligă și sezon (0 = toate; 3 pentru probă)"
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  pregatire:
+    runs-on: ubuntu-latest
+    outputs:
+      matrice: ${{ steps.m.outputs.matrice }}
+    steps:
+      - id: m
+        env:
+          LIGI: ${{ inputs.ligi }}
+          SEZOANE: ${{ inputs.sezoane }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          toate = ["premier-league", "laliga", "serie-a", "bundesliga", "ligue-1", "superliga", "championship",
+                   "laliga-2", "serie-b", "liga-portugal", "super-lig", "premiership", "super-league-grecia", "ekstraklasa",
+                   "pro-league-belgia", "bundesliga-2", "ligue-2", "league-one", "eredivisie"]
+          ligi = toate if os.environ["LIGI"].strip() == "toate" else [x.strip() for x in os.environ["LIGI"].split(",") if x.strip()]
+          sezoane = [x.strip() for x in os.environ["SEZOANE"].split(",") if x.strip()]
+          inc = [{"liga": l, "sezon": s} for l in ligi for s in sezoane]
+          print("matrice=" + json.dumps({"include": inc}))
+          PY
+
+  colectare:
+    needs: pregatire
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix: ${{ fromJson(needs.pregatire.outputs.matrice) }}
+    concurrency:
+      group: jucatori-${{ matrix.liga }}-${{ matrix.sezon }}
+      cancel-in-progress: false
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - name: jucători ${{ matrix.liga }} ${{ matrix.sezon }}
+        env:
+          LIGA: ${{ matrix.liga }}
+          SEZON: ${{ matrix.sezon }}
+          LIMITA: ${{ inputs.limita }}
+        run: python -m jobs.flashscore_colectare jucatori --ligi "$LIGA" --sezoane "$SEZON" --limita "$LIMITA" --durata-max 330

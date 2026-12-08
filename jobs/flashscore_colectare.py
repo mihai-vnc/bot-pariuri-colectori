@@ -4,6 +4,7 @@ Două moduri:
   rezultate  meciurile terminate (sezonul curent și/sau sezoane vechi): echipe, scor, arbitru,
              statistici. Reluabil: sare peste meciurile deja colectate.
   program    meciurile din următoarele N zile: ora, arbitrul (dacă e anunțat) și absențele.
+  jucatori   statisticile pe jucător (șuturi, xG, poziție, notă) pentru meciurile deja în baza de date
   extins     trecerea unică din 7 dec 2026: pe lângă ce are `rezultate`, citește evenimentele, formațiile cu note
              și indisponibilii, cotele de referință, stadionul și statisticile din prima repriză. Reluabil
              (`matches.details_collected_at`). `cupe`: doar rezultatele cupelor (odihnă și rotație), fără statistici.
@@ -25,7 +26,7 @@ import time
 from datetime import date, datetime, timedelta
 
 from collectors.flashscore import LEAGUES, LEAGUES_BY_CODE, TZ, FlashscoreBrowser, stats_complete
-from collectors.flashscore_extins import citeste_extins
+from collectors.flashscore_extins import citeste_extins, citeste_jucatori
 
 
 def current_season(today: date | None = None) -> str:
@@ -35,7 +36,7 @@ def current_season(today: date | None = None) -> str:
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Colectare Flashscore")
-    p.add_argument("mod", choices=["rezultate", "program", "extins", "cupe"])
+    p.add_argument("mod", choices=["rezultate", "program", "extins", "cupe", "jucatori"])
     p.add_argument("--ligi", default="toate", help="coduri separate prin virgulă (ex. premier-league,superliga)")
     p.add_argument("--sezoane", default="curent",
                    help="'curent' și/sau sezoane de forma 2025/2026, separate prin virgulă")
@@ -57,7 +58,7 @@ def pick_leagues(arg: str, mod: str = "rezultate") -> list[dict]:
         return [CUPE_BY_CODE[c.strip()] for c in arg.split(",") if c.strip() in CUPE_BY_CODE]
     if arg == "toate":
         from collectors.flashscore import LEAGUES_EXTRA
-        return LEAGUES + LEAGUES_EXTRA if mod == "extins" else LEAGUES
+        return LEAGUES + LEAGUES_EXTRA if mod in ("extins", "jucatori") else LEAGUES
     out = []
     for code in arg.split(","):
         code = code.strip()
@@ -130,6 +131,36 @@ def collect_results(fs, store, league, league_id, season_arg, args, stats, log, 
             log(f"  {i}/{len(todo)} EROARE {m.flashscore_id} {m.home_name} - {m.away_name}: {e}")
 
 
+def collect_players(fs, store, league, league_id, season_arg, args, stats, log):
+    """Statisticile pe jucători pentru meciurile terminate deja în baza de date (o pagină pe meci). Reluabil."""
+    season_url = None if season_arg == "curent" else season_arg
+    listed, season = fs.list_matches(league["flashscore_path"], season_url, "rezultate")
+    season = season_arg if season_arg != "curent" else (season or current_season())
+    key = f"{league['code']} {season} jucători"
+    stats[key] = {"in_lista": len(listed), "noi": 0, "cu_jucatori": 0, "fara_jucatori": 0, "erori": 0}
+    known = store.known_matches(league_id, season)
+    todo = [m for m in listed if m.finished and m.flashscore_id in known
+            and (args.reia or not known[m.flashscore_id].get("players_collected_at"))]
+    if args.limita:
+        todo = todo[: args.limita]
+    log(f"[{key}] {len(listed)} meciuri în listă, {len(todo)} de colectat")
+    deadline = time.monotonic() + args.durata_max * 60 if args.durata_max else None
+    for i, m in enumerate(todo, 1):
+        if deadline and time.monotonic() > deadline:
+            stats[key]["oprit_la_limita"] = len(todo) - i + 1
+            break
+        try:
+            rows = citeste_jucatori(fs, m.url, m.flashscore_id)
+            store.save_jucatori(known[m.flashscore_id]["id"], rows or [])
+            stats[key]["noi"] += 1
+            stats[key]["cu_jucatori" if rows else "fara_jucatori"] += 1
+            if i % 25 == 0:
+                log(f"  {i}/{len(todo)} {m.home_name} - {m.away_name}: {len(rows or [])} jucători")
+        except Exception as e:
+            stats[key]["erori"] += 1
+            log(f"  {i}/{len(todo)} EROARE {m.flashscore_id}: {e}")
+
+
 def collect_program(fs, store, league, league_id, args, stats, log):
     listed, season = fs.list_matches(league["flashscore_path"], None, "program")
     season = season or current_season()
@@ -189,7 +220,10 @@ def main(argv=None) -> int:
             for league in leagues:
                 league_id = store.ensure_league(league)
                 try:
-                    if args.mod in ("rezultate", "extins", "cupe"):
+                    if args.mod == "jucatori":
+                        for s in seasons:
+                            collect_players(fs, store, league, league_id, s, args, stats, log)
+                    elif args.mod in ("rezultate", "extins", "cupe"):
                         for s in seasons:
                             collect_results(fs, store, league, league_id, s, args, stats, log,
                                             extins=args.mod == "extins", cupa=args.mod == "cupe")
